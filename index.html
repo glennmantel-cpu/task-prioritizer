@@ -96,6 +96,28 @@
                 completed: false
             });
 
+            // Parse a "YYYY-MM-DD" string as a LOCAL date (midnight local time).
+            // new Date("YYYY-MM-DD") parses it as UTC midnight instead, which in any
+            // negative-UTC-offset timezone (all of the US, for example) makes a task
+            // due "today" look like it's already several hours in the past.
+            const parseLocalDate = (dateStr) => {
+                if (!dateStr) return null;
+                const [year, month, day] = dateStr.split('-').map(Number);
+                return new Date(year, month - 1, day);
+            };
+
+            // Today's date with the time zeroed out, in local time.
+            const startOfToday = () => {
+                const now = new Date();
+                return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            };
+
+            const getDaysUntilDue = (dueDateStr) => {
+                const due = parseLocalDate(dueDateStr);
+                if (!due) return null;
+                return Math.round((due - startOfToday()) / (1000 * 60 * 60 * 24));
+            };
+
             const calculatePriorityScore = (task) => {
                 let score = 0;
                 
@@ -105,11 +127,8 @@
                 const rank2Weights = { 'Plan': 25, 'Major Task': 20, 'Minor Task': 15, 'Small Task': 10 };
                 score += rank2Weights[task.rank2] || 0;
                 
-                if (task.dueDate) {
-                    const today = new Date();
-                    const due = new Date(task.dueDate);
-                    const daysUntilDue = Math.ceil((due - today) / (1000 * 60 * 60 * 24));
-                    
+                const daysUntilDue = getDaysUntilDue(task.dueDate);
+                if (daysUntilDue !== null) {
                     if (daysUntilDue < 0) score += 50;
                     else if (daysUntilDue === 0) score += 45;
                     else if (daysUntilDue <= 2) score += 35;
@@ -140,11 +159,10 @@
                 const incompleteTasks = tasks.filter(t => !t.completed);
                 if (incompleteTasks.length === 0) return 'N/A';
                 
-                const dueDate = task.dueDate ? new Date(task.dueDate) : null;
-                const today = new Date();
+                const daysUntilDue = getDaysUntilDue(task.dueDate);
                 
-                if (dueDate && dueDate < today) return 'URGENT - OVERDUE';
-                if (dueDate && Math.ceil((dueDate - today) / (1000 * 60 * 60 * 24)) === 0) return 'URGENT - DUE TODAY';
+                if (daysUntilDue !== null && daysUntilDue < 0) return 'URGENT - OVERDUE';
+                if (daysUntilDue !== null && daysUntilDue === 0) return 'URGENT - DUE TODAY';
                 
                 return `#${index + 1} of ${incompleteTasks.length}`;
             };
@@ -495,3 +513,4 @@
     </script>
 </body>
 </html>
+Fix timezone bug in due date logic
